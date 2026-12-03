@@ -1,0 +1,26 @@
+# Gradle / build output
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Logs
+logs/
+*.log
+
+# Local secrets
+.env
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+bin/
+out/
+
+# Frontend (week 3)
+node_modules/
+dist/
+
+# OS
+.DS_Store
+Thumbs.db
