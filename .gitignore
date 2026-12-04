@@ -1,6 +1,6 @@
 # Gradle / build output
 .gradle/
-build/
+/backend/build/
 !gradle/wrapper/gradle-wrapper.jar
 
 # Logs
