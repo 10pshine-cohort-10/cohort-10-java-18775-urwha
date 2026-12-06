@@ -27,6 +27,9 @@
         </encoder>
     </appender>
 
+    <!-- hibernate.type.preferred_instant_jdbc_type works but is flagged "incubating" on every startup -->
+    <logger name="org.hibernate.orm.incubating" level="ERROR"/>
+
     <!-- Tests: console only, keep output quiet -->
     <springProfile name="test">
         <logger name="com.tenpearls.contactmanagement" level="DEBUG"/>
