@@ -1,7 +1,9 @@
 plugins {
     id 'java'
+    id 'jacoco'
     id 'org.springframework.boot' version '3.5.16'
     id 'io.spring.dependency-management' version '1.1.7'
+    id 'org.sonarqube' version '7.6.0.18749'
 }
 
 group = 'com.tenpearls'
@@ -47,4 +49,76 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    finalizedBy tasks.named('jacocoTestReport')
+}
+
+// ---------------------------------------------------------------------------
+// Code coverage (JaCoCo)
+// ---------------------------------------------------------------------------
+
+// Classes with no logic worth testing; excluded from coverage numbers and the gate.
+def coverageExclusions = [
+        'com/tenpearls/contactmanagement/ContactManagementApplication.class',
+        '**/config/**',
+        '**/dto/**',
+        '**/entity/**',
+]
+
+jacoco {
+    toolVersion = '0.8.16'
+}
+
+tasks.named('jacocoTestReport') {
+    dependsOn tasks.named('test')
+    reports {
+        xml.required = true   // read by SonarQube
+        html.required = true  // open build/reports/jacoco/test/html/index.html
+        csv.required = false
+    }
+    classDirectories.setFrom(files(classDirectories.files.collect {
+        fileTree(dir: it, exclude: coverageExclusions)
+    }))
+}
+
+tasks.named('jacocoTestCoverageVerification') {
+    dependsOn tasks.named('jacocoTestReport')
+    classDirectories.setFrom(tasks.named('jacocoTestReport').get().classDirectories)
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.80
+            }
+        }
+    }
+}
+
+// `gradlew check` (and so `gradlew build`) fails if line coverage drops below 80%
+tasks.named('check') {
+    dependsOn tasks.named('jacocoTestCoverageVerification')
+}
+
+// ---------------------------------------------------------------------------
+// SonarQube - server and token come from SONAR_HOST_URL / SONAR_TOKEN env vars
+// ---------------------------------------------------------------------------
+
+sonar {
+    properties {
+        property 'sonar.projectKey', 'contact-management'
+        property 'sonar.projectName', 'Contact Management'
+        property 'sonar.coverage.jacoco.xmlReportPaths',
+                "${layout.buildDirectory.get()}/reports/jacoco/test/jacocoTestReport.xml"
+        // Same classes as coverageExclusions above, as source paths
+        property 'sonar.coverage.exclusions', [
+                '**/ContactManagementApplication.java',
+                '**/config/**',
+                '**/dto/**',
+                '**/entity/**',
+        ].join(',')
+    }
+}
+
+tasks.named('sonar') {
+    dependsOn tasks.named('jacocoTestReport')
 }

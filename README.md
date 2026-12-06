@@ -58,20 +58,82 @@ cd backend
 
 Tests use the `test` profile with an in-memory H2 database, so no SQL Server is needed.
 
+## Code quality
+
+### Coverage (JaCoCo)
+
+```
+cd backend
+./gradlew build
+```
+
+`build` runs the tests, writes a coverage report and **fails if line coverage is below 80%**.
+Open `backend/build/reports/jacoco/test/html/index.html` to see it. The main class, `config`,
+`dto` and `entity` packages are excluded because they hold no logic.
+
+### Continuous integration
+
+[`.github/workflows/backend-ci.yml`](.github/workflows/backend-ci.yml) runs on every PR and push to
+`develop` or `main` that touches `backend/`: build, tests and the coverage gate. Test and coverage
+reports are attached to each run as the `backend-reports` artifact. A SonarQube step also runs
+when the repo has `SONAR_HOST_URL` and `SONAR_TOKEN` secrets. PRs from forks never get secrets, so
+there it is skipped.
+
+### SonarQube (local)
+
+1. Download **SonarQube Community Build** from https://www.sonarsource.com/products/sonarqube/downloads/
+   and unzip it, e.g. to `C:\sonarqube`.
+2. Start it: `C:\sonarqube\bin\windows-x86-64\StartSonar.bat`, and wait for `SonarQube is operational`.
+3. Open http://localhost:9000, log in as `admin` / `admin` and set a new password.
+4. **Create a local project** with project key `contact-management`, choose **Locally**, and
+   generate a token.
+5. Run the analysis from `backend` (PowerShell):
+   ```
+   $env:SONAR_HOST_URL = "http://localhost:9000"
+   $env:SONAR_TOKEN = "<your token>"
+   ./gradlew sonar
+   ```
+6. Open the project in the dashboard to see bugs, code smells, security hotspots and coverage.
+
 ## Branching and PR rules
 
-- `main` is for releases only. `develop` is the integration branch. Nobody commits directly to either.
-- Every task gets its own branch from the latest `develop`:
+This project uses a **fork workflow**. Contributors don't push to the original repo;
+they push to their own fork and open pull requests, which a reviewer merges.
+
+| Remote     | Points to                                    | Used for              |
+|------------|----------------------------------------------|-----------------------|
+| `upstream` | `10pshine-cohort-10/cohort-10-java-18775-urwha` (original) | pulling the latest code |
+| `origin`   | your fork, e.g. `Urwha/cohort-10-java-18775-urwha`          | pushing your branches  |
+
+One-time setup after cloning your fork:
+
+```
+git remote add upstream https://github.com/10pshine-cohort-10/cohort-10-java-18775-urwha.git
+git remote -v
+```
+
+Rules:
+
+- `main` is for releases only. `develop` is the integration branch. Nobody commits directly to either,
+  including on the fork.
+- Every task gets its own branch from the latest upstream `develop`:
   ```
   git checkout develop
-  git pull origin develop
+  git pull upstream develop
+  git push origin develop                     # keep the fork's develop in sync
   git checkout -b feature/prNN-short-name     # fix/... for bug fixes
   ```
+- Push the branch to your fork, then open a PR from `your-fork:feature/prNN-...` into
+  `upstream:develop`:
+  ```
+  git push -u origin feature/prNN-short-name
+  ```
 - One concern per PR, with its own tests, kept under ~400 changed lines.
-- Each PR targets `develop`, fills in the PR template and closes its GitHub issue.
-- If a feature depends on an unmerged one, branch off that feature and point the PR at it.
-  After the parent merges, update from `develop` and re-point the PR at `develop`.
-- Delete the branch after it merges.
+- Each PR fills in the PR template and closes its GitHub issue.
+- Before opening a PR, run `git pull upstream develop` on the branch so it's built on the latest code.
+- If a feature depends on an unmerged one, branch off that feature and point its PR at that branch.
+  After the parent merges, pull upstream `develop` into it and re-point the PR at `develop`.
+- After a PR merges, sync `develop` from upstream and delete the branch.
 
 ### Commit messages
 
