@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * A contact owned by one user, with any number of labeled emails and phone numbers.
@@ -86,24 +87,57 @@ public class Contact extends Auditable {
         return Collections.unmodifiableList(phones);
     }
 
+    /**
+     * Attaches an email to this contact. Adding one that is already attached here does nothing.
+     *
+     * @throws IllegalArgumentException if the email belongs to a different contact
+     */
     public void addEmail(EmailAddress email) {
+        Objects.requireNonNull(email, "email must not be null");
+        if (isSameContact(email.getContact())) {
+            return;
+        }
+        if (email.getContact() != null) {
+            throw new IllegalArgumentException("Email address already belongs to another contact");
+        }
         emails.add(email);
         email.setContact(this);
     }
 
+    /** Detaches an email. An email that isn't attached to this contact is left unchanged. */
     public void removeEmail(EmailAddress email) {
-        emails.remove(email);
-        email.setContact(null);
+        if (email != null && emails.remove(email)) {
+            email.setContact(null);
+        }
     }
 
+    /**
+     * Attaches a phone number to this contact. Adding one that is already attached here does nothing.
+     *
+     * @throws IllegalArgumentException if the phone number belongs to a different contact
+     */
     public void addPhone(PhoneNumber phone) {
+        Objects.requireNonNull(phone, "phone must not be null");
+        if (isSameContact(phone.getContact())) {
+            return;
+        }
+        if (phone.getContact() != null) {
+            throw new IllegalArgumentException("Phone number already belongs to another contact");
+        }
         phones.add(phone);
         phone.setContact(this);
     }
 
+    /** Detaches a phone number. One that isn't attached to this contact is left unchanged. */
     public void removePhone(PhoneNumber phone) {
-        phones.remove(phone);
-        phone.setContact(null);
+        if (phone != null && phones.remove(phone)) {
+            phone.setContact(null);
+        }
+    }
+
+    /** True if {@code other} is this contact, including a Hibernate proxy of it. */
+    private boolean isSameContact(Contact other) {
+        return other != null && (other == this || (id != null && id.equals(other.getId())));
     }
 
     public void markDeleted() {
