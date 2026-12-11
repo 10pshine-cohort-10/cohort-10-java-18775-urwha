@@ -12,11 +12,19 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      # Schema will be managed by Flyway migrations (PR3); Hibernate must not change it.
-      ddl-auto: none
+      # Flyway owns the schema. Hibernate only checks that entities match it.
+      ddl-auto: validate
     properties:
       hibernate:
         format_sql: true
+        # Strings map to NVARCHAR so names in any language (e.g. Urdu) are stored correctly
+        use_nationalized_character_data: true
+        # Store Instant timestamps as UTC DATETIME2
+        type.preferred_instant_jdbc_type: TIMESTAMP
+        jdbc.time_zone: UTC
+  flyway:
+    # common/ runs on every database; {vendor}/ holds the few DB-specific scripts (sqlserver, h2)
+    locations: classpath:db/migration/common,classpath:db/migration/{vendor}
 
 server:
   port: ${SERVER_PORT:8080}

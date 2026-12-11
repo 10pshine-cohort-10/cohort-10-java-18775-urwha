@@ -49,6 +49,27 @@ audit, util), `security`, `auth`, `user`, `contact`. Each feature package is spl
 
 Logs are written to the console and to `backend/logs/contact-management.log` (rolled daily or at 10 MB).
 
+### Database schema
+
+The schema is managed by [Flyway](https://flywaydb.org/) migrations, which run automatically on
+startup. Hibernate only validates that the entities match (`ddl-auto: validate`).
+
+```
+backend/src/main/resources/db/migration/
+  common/      runs on every database (tables, keys, checks)
+  sqlserver/   SQL Server-only scripts (filtered unique indexes)
+  h2/          H2 equivalents, used by the tests
+```
+
+Never edit a migration that has already run. Add a new `V<next>__description.sql` instead.
+
+| Table            | Purpose                                                             |
+|------------------|---------------------------------------------------------------------|
+| `users`          | account holders; email and/or phone (each unique), password hash    |
+| `contacts`       | a user's contacts; `deleted_at` marks soft-deleted rows             |
+| `contact_emails` | labeled emails of a contact (WORK, HOME, PERSONAL, OTHER)           |
+| `contact_phones` | labeled phone numbers of a contact                                  |
+
 ## Running the tests
 
 ```
@@ -130,7 +151,9 @@ Rules:
   ```
 - One concern per PR, with its own tests, kept under ~400 changed lines.
 - Each PR fills in the PR template and closes its GitHub issue.
-- Before opening a PR, run `git pull upstream develop` on the branch so it's built on the latest code.
+- Before opening a PR, run `git pull --no-rebase upstream develop` on the branch so it's built on
+  the latest code. `--no-rebase` merges explicitly (fast-forwarding when possible); without it, newer
+  Git versions stop with "Need to specify how to reconcile divergent branches".
 - If a feature depends on an unmerged one, branch off that feature and point its PR at that branch.
   After the parent merges, pull upstream `develop` into it and re-point the PR at `develop`.
 - After a PR merges, sync `develop` from upstream and delete the branch.

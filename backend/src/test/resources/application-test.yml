@@ -1,10 +1,8 @@
 spring:
   datasource:
-    # In-memory H2 in SQL Server compatibility mode, so tests run without a real SQL Server
+    # In-memory H2 in SQL Server compatibility mode, so tests run without a real SQL Server.
+    # Flyway builds the schema from the same migrations as production.
     url: jdbc:h2:mem:contact_management;MODE=MSSQLServer;DB_CLOSE_DELAY=-1
     username: sa
     password:
     driver-class-name: org.h2.Driver
-  jpa:
-    hibernate:
-      ddl-auto: none
