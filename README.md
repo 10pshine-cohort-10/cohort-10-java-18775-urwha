@@ -72,7 +72,9 @@ Never edit a migration that has already run. Add a new `V<next>__description.sql
 
 ## API errors
 
-Every error response has the same JSON shape (`common/response/ErrorResponse`):
+Every error produced by the application's own endpoints (controllers under `/api`) has the same JSON
+shape (`common/response/ErrorResponse`). Actuator endpoints such as `/actuator/health` are not
+covered and return Spring Boot's own response format.
 
 ```json
 {

@@ -14,10 +14,10 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,6 +26,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -33,6 +35,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -125,17 +128,27 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void unsupportedMethodReturns405() throws Exception {
+    void unsupportedMethodReturns405WithAllowHeader() throws Exception {
         mockMvc.perform(delete("/test/conflict"))
                 .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string(HttpHeaders.ALLOW, containsString("GET")))
                 .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
     }
 
     @Test
-    void unsupportedContentTypeReturns415() throws Exception {
+    void unsupportedContentTypeReturns415WithAcceptHeader() throws Exception {
         mockMvc.perform(post("/test/body").contentType(MediaType.TEXT_PLAIN).content("hello"))
                 .andExpect(status().isUnsupportedMediaType())
+                .andExpect(header().string(HttpHeaders.ACCEPT, containsString(MediaType.APPLICATION_JSON_VALUE)))
                 .andExpect(jsonPath("$.code").value("UNSUPPORTED_MEDIA_TYPE"));
+    }
+
+    @Test
+    void unacceptableResponseFormatReturns406NotA500(CapturedOutput output) throws Exception {
+        mockMvc.perform(get("/test/json").accept(MediaType.APPLICATION_XML))
+                .andExpect(status().isNotAcceptable());
+
+        assertThat(output).contains("GET /test/json -> NOT_ACCEPTABLE").doesNotContain("unhandled exception");
     }
 
     @Test
@@ -224,6 +237,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/param")
         String param(@RequestParam String query) {
             return query;
+        }
+
+        @GetMapping(value = "/json", produces = MediaType.APPLICATION_JSON_VALUE)
+        Map<String, String> json() {
+            return Map.of("ok", "true");
         }
 
         @GetMapping("/data-integrity")

@@ -6,8 +6,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -94,18 +96,28 @@ public class GlobalExceptionHandler {
         return clientError(ErrorCode.BAD_REQUEST, message, request);
     }
 
+    /** 405. Keeps Spring's Allow header, which HTTP requires on this status. */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ErrorResponse> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex,
                                                                   HttpServletRequest request) {
         String message = "HTTP method " + ex.getMethod() + " is not supported for this endpoint";
-        return clientError(ErrorCode.METHOD_NOT_ALLOWED, message, request);
+        return clientError(ErrorCode.METHOD_NOT_ALLOWED, message, request, ex.getHeaders());
     }
 
+    /** 415. Keeps Spring's Accept (and Accept-Patch) headers listing the supported content types. */
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<ErrorResponse> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex,
                                                                      HttpServletRequest request) {
         return clientError(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "Content type is not supported; use application/json",
-                request);
+                request, ex.getHeaders());
+    }
+
+    /** 406: the client's Accept header excludes every format the endpoint can produce. */
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    public ResponseEntity<ErrorResponse> handleMediaTypeNotAcceptable(HttpMediaTypeNotAcceptableException ex,
+                                                                      HttpServletRequest request) {
+        return clientError(ErrorCode.NOT_ACCEPTABLE, "Requested response format is not supported; accept application/json",
+                request, ex.getHeaders());
     }
 
     /** No controller or static resource matches the URL. */
@@ -140,13 +152,23 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<ErrorResponse> clientError(ErrorCode code, String message, HttpServletRequest request) {
+        return clientError(code, message, request, HttpHeaders.EMPTY);
+    }
+
+    private ResponseEntity<ErrorResponse> clientError(ErrorCode code, String message, HttpServletRequest request,
+                                                      HttpHeaders headers) {
         log.warn("{} {} -> {}: {}", request.getMethod(), request.getRequestURI(), code, message);
-        return build(code, message, request);
+        return build(code, message, request, headers);
     }
 
     private static ResponseEntity<ErrorResponse> build(ErrorCode code, String message, HttpServletRequest request) {
+        return build(code, message, request, HttpHeaders.EMPTY);
+    }
+
+    private static ResponseEntity<ErrorResponse> build(ErrorCode code, String message, HttpServletRequest request,
+                                                       HttpHeaders headers) {
         ErrorResponse body = ErrorResponse.of(code, message, request.getRequestURI());
-        return ResponseEntity.status(body.status()).body(body);
+        return ResponseEntity.status(body.status()).headers(headers).body(body);
     }
 
     /** "register.request.email" -> "email" */
