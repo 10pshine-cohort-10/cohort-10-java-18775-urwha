@@ -1,18 +1,27 @@
 package com.tenpearls.contactmanagement.auth;
 
 import com.tenpearls.contactmanagement.auth.controller.AuthController;
+import com.tenpearls.contactmanagement.auth.dto.AuthResponse;
+import com.tenpearls.contactmanagement.auth.dto.LoginRequest;
 import com.tenpearls.contactmanagement.auth.dto.RegisterRequest;
 import com.tenpearls.contactmanagement.auth.service.AuthService;
 import com.tenpearls.contactmanagement.common.exception.ConflictException;
+import com.tenpearls.contactmanagement.common.exception.UnauthorizedException;
+import com.tenpearls.contactmanagement.security.SecurityConfig;
+import com.tenpearls.contactmanagement.security.SecurityErrorHandler;
 import com.tenpearls.contactmanagement.user.dto.UserResponse;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -21,14 +30,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AuthController.class)
+@Import({SecurityConfig.class, SecurityErrorHandler.class}) // real rules: register and login are public
 @ActiveProfiles("test")
 class AuthControllerTest {
 
     private static final String REGISTER_URL = "/api/auth/register";
+    private static final String LOGIN_URL = "/api/auth/login";
 
     @Autowired
     private MockMvc mockMvc;
@@ -37,18 +49,19 @@ class AuthControllerTest {
     private AuthService authService;
 
     @Test
-    void validRegistrationReturns201WithoutPassword() throws Exception {
-        when(authService.register(any()))
-                .thenReturn(new UserResponse(1L, "Urwha", "Nisar", "urwha@example.com", null));
+    void validRegistrationReturns201WithTokenAndNoPassword() throws Exception {
+        when(authService.register(any())).thenReturn(authResponse("urwha@example.com", null));
 
         mockMvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content("""
                         {"firstName":"Urwha","lastName":"Nisar","email":"urwha@example.com","password":"secret123"}
                         """))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.email").value("urwha@example.com"))
-                .andExpect(jsonPath("$.password").doesNotExist())
-                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+                .andExpect(jsonPath("$.accessToken").value("token-value"))
+                .andExpect(jsonPath("$.expiresAt").value("2030-01-01T00:00:00Z"))
+                .andExpect(jsonPath("$.user.id").value(1))
+                .andExpect(jsonPath("$.user.email").value("urwha@example.com"))
+                .andExpect(jsonPath("$.user.password").doesNotExist())
+                .andExpect(jsonPath("$.user.passwordHash").doesNotExist());
     }
 
     @Test
@@ -76,8 +89,7 @@ class AuthControllerTest {
 
     @Test
     void paddedValuesAreNormalizedBeforeValidation() throws Exception {
-        when(authService.register(any()))
-                .thenReturn(new UserResponse(1L, "Urwha", "Nisar", "urwha@example.com", "03001234567"));
+        when(authService.register(any())).thenReturn(authResponse("urwha@example.com", "03001234567"));
 
         mockMvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content("""
                         {"firstName":" Urwha ","lastName":"Nisar","email":" Urwha@Example.com ",
@@ -120,7 +132,8 @@ class AuthControllerTest {
                         .accept(MediaType.APPLICATION_XML).content("""
                         {"firstName":"Urwha","lastName":"Nisar","email":"urwha@example.com","password":"secret123"}
                         """))
-                .andExpect(status().isNotAcceptable());
+                .andExpect(status().isNotAcceptable())
+                .andExpect(jsonPath("$.code").value("NOT_ACCEPTABLE"));
         verifyNoInteractions(authService);
     }
 
@@ -134,5 +147,48 @@ class AuthControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONFLICT"))
                 .andExpect(jsonPath("$.message").value("Email is already registered"));
+    }
+
+    @Test
+    void validLoginReturns200WithToken() throws Exception {
+        when(authService.login(any())).thenReturn(authResponse("urwha@example.com", null));
+
+        mockMvc.perform(post(LOGIN_URL).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"emailOrPhone":" Urwha@Example.com ","password":"secret123"}
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("token-value"));
+
+        ArgumentCaptor<LoginRequest> sent = ArgumentCaptor.forClass(LoginRequest.class);
+        verify(authService).login(sent.capture());
+        assertThat(sent.getValue().emailOrPhone()).isEqualTo("urwha@example.com");
+    }
+
+    @Test
+    void blankLoginFieldsReturn400() throws Exception {
+        mockMvc.perform(post(LOGIN_URL).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"emailOrPhone":"  ","password":""}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[*].field").value(containsInAnyOrder("emailOrPhone", "password")));
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void wrongCredentialsReturn401() throws Exception {
+        when(authService.login(any())).thenThrow(new UnauthorizedException("Invalid email/phone or password"));
+
+        mockMvc.perform(post(LOGIN_URL).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"emailOrPhone":"urwha@example.com","password":"wrong-pass1"}
+                        """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.message").value("Invalid email/phone or password"));
+    }
+
+    private static AuthResponse authResponse(String email, String phone) {
+        return new AuthResponse("token-value", Instant.parse("2030-01-01T00:00:00Z"),
+                new UserResponse(1L, "Urwha", "Nisar", email, phone));
     }
 }

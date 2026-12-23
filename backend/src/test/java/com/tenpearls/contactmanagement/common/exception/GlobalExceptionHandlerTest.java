@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -42,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.ThrowingController.class)
 @Import(GlobalExceptionHandlerTest.ThrowingController.class) // nested test classes are skipped by component scanning
+@AutoConfigureMockMvc(addFilters = false) // tests error formatting only; security is tested elsewhere
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension.class)
 class GlobalExceptionHandlerTest {
@@ -147,9 +149,12 @@ class GlobalExceptionHandlerTest {
     @Test
     void unacceptableResponseFormatReturns406NotA500(CapturedOutput output) throws Exception {
         mockMvc.perform(get("/test/json").accept(MediaType.APPLICATION_XML))
-                .andExpect(status().isNotAcceptable());
+                .andExpect(status().isNotAcceptable())
+                .andExpect(jsonPath("$.code").value("NOT_ACCEPTABLE"));
 
-        assertThat(output).contains("GET /test/json -> NOT_ACCEPTABLE").doesNotContain("unhandled exception");
+        assertThat(output).contains("GET /test/json -> NOT_ACCEPTABLE")
+                .doesNotContain("unhandled exception")
+                .doesNotContain("Failure in @ExceptionHandler");
     }
 
     @Test
