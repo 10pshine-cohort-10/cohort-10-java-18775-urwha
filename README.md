@@ -36,9 +36,10 @@ audit, util), `security`, `auth`, `user`, `contact`. Each feature package is spl
    ```sql
    CREATE DATABASE contact_management;
    ```
-2. Copy `backend/.env.example` to `backend/.env` and fill in your SQL Server login.
-   (`.env` is git-ignored. You can also set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` as normal
-   environment variables instead.)
+2. Copy `backend/.env.example` to `backend/.env` and fill in your SQL Server login and a random
+   `JWT_SECRET` of at least 32 characters (the app won't start without it).
+   (`.env` is git-ignored. You can also set these as normal environment variables instead.)
+   Optional: `JWT_EXPIRATION` (default `24h`) and `CORS_ALLOWED_ORIGINS` (default `http://localhost:5173`).
 3. Start the app from the `backend` folder:
    ```
    ./gradlew bootRun        # Windows: gradlew.bat bootRun
@@ -74,11 +75,26 @@ Never edit a migration that has already run. Add a new `V<next>__description.sql
 
 Full request/response details are in Swagger UI.
 
-| Method | Path                 | Description                                                    |
-|--------|----------------------|----------------------------------------------------------------|
-| POST   | `/api/auth/register` | create an account (email and/or phone); returns 201 with user |
+| Method | Path                 | Auth   | Description                                                 |
+|--------|----------------------|--------|-------------------------------------------------------------|
+| POST   | `/api/auth/register` | public | create an account (email and/or phone); 201 with a token    |
+| POST   | `/api/auth/login`    | public | log in with `emailOrPhone` and `password`; 200 with a token |
+| GET    | `/api/users/me`      | token  | the logged-in user's profile                                |
 
-Passwords are stored as BCrypt hashes and are never returned by the API.
+Register and login both return:
+
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+  "expiresAt": "2026-12-24T10:15:30Z",
+  "user": { "id": 1, "firstName": "Urwha", "lastName": "Nisar", "email": "urwha@example.com", "phone": null }
+}
+```
+
+Send the token on every protected request as `Authorization: Bearer <accessToken>` (in Swagger UI,
+use the Authorize button). Tokens are stateless JWTs signed with `JWT_SECRET`; there are no refresh
+tokens, so the client logs in again after `expiresAt`. Passwords are stored as BCrypt hashes and are
+never returned by the API.
 
 ## API errors
 
@@ -107,8 +123,8 @@ covered and return Spring Boot's own response format.
 | `VALIDATION_FAILED`      | 400    | a field or parameter breaks a validation rule              |
 | `MALFORMED_REQUEST`      | 400    | the body is missing or isn't valid JSON                    |
 | `BAD_REQUEST`            | 400    | wrong parameter type, missing parameter, or a business rule |
-| `UNAUTHORIZED`           | 401    | not logged in / invalid token (from PR6)                   |
-| `FORBIDDEN`              | 403    | logged in but not allowed (from PR6)                       |
+| `UNAUTHORIZED`           | 401    | wrong login, or a missing, invalid or expired token        |
+| `FORBIDDEN`              | 403    | logged in but not allowed                                  |
 | `NOT_FOUND`              | 404    | resource or endpoint doesn't exist                         |
 | `METHOD_NOT_ALLOWED`     | 405    | wrong HTTP method for the endpoint                         |
 | `NOT_ACCEPTABLE`         | 406    | the `Accept` header asks for a format other than JSON      |

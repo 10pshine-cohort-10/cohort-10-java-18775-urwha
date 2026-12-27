@@ -7,6 +7,7 @@ import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
@@ -35,9 +36,14 @@ public class GlobalExceptionHandler {
 
     static final String GENERIC_SERVER_ERROR = "An unexpected error occurred. Please try again later.";
 
+    /** A 401 always carries the WWW-Authenticate challenge, as HTTP requires. */
     @ExceptionHandler(AppException.class)
     public ResponseEntity<ErrorResponse> handleAppException(AppException ex, HttpServletRequest request) {
-        return clientError(ex.getErrorCode(), ex.getMessage(), request);
+        HttpHeaders headers = new HttpHeaders();
+        if (ex.getErrorCode() == ErrorCode.UNAUTHORIZED) {
+            headers.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        }
+        return clientError(ex.getErrorCode(), ex.getMessage(), request, headers);
     }
 
     /** {@code @Valid} request body failed bean validation. */
@@ -112,12 +118,18 @@ public class GlobalExceptionHandler {
                 request, ex.getHeaders());
     }
 
-    /** 406: the client's Accept header excludes every format the endpoint can produce. */
+    /**
+     * 406: the client's Accept header excludes every format the endpoint can produce. The content type
+     * is set explicitly, otherwise Spring would negotiate against the same Accept header and drop the body.
+     */
     @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
     public ResponseEntity<ErrorResponse> handleMediaTypeNotAcceptable(HttpMediaTypeNotAcceptableException ex,
                                                                       HttpServletRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.addAll(ex.getHeaders());
+        headers.setContentType(MediaType.APPLICATION_JSON);
         return clientError(ErrorCode.NOT_ACCEPTABLE, "Requested response format is not supported; accept application/json",
-                request, ex.getHeaders());
+                request, headers);
     }
 
     /** No controller or static resource matches the URL. */
