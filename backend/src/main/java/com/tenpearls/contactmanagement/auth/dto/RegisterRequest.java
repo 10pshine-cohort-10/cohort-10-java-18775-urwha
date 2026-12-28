@@ -1,15 +1,14 @@
 package com.tenpearls.contactmanagement.auth.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.tenpearls.contactmanagement.security.ValidPassword;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.util.StringUtils;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
@@ -22,9 +21,7 @@ public record RegisterRequest(
         @Email @Size(max = 254) String email,
         @Pattern(regexp = "\\+?\\d{7,15}", message = "must be 7 to 15 digits, optionally starting with +")
         String phone,
-        @NotNull @Size(min = 8, max = 72)
-        @Pattern(regexp = "(?=.*[A-Za-z])(?=.*\\d).*", message = "must contain at least one letter and one digit")
-        String password) {
+        @ValidPassword String password) {
 
     public RegisterRequest {
         firstName = firstName == null ? null : firstName.strip();
@@ -40,13 +37,6 @@ public record RegisterRequest(
     @AssertTrue(message = "email or phone is required")
     public boolean isEmailOrPhoneProvided() {
         return email != null || phone != null;
-    }
-
-    /** BCrypt hashes at most 72 bytes; non-English letters and emoji take 2-4 bytes each. */
-    @JsonIgnore
-    @AssertTrue(message = "password is too long")
-    public boolean isPasswordWithinBcryptLimit() {
-        return password == null || password.getBytes(StandardCharsets.UTF_8).length <= 72;
     }
 
     private static String trimToNull(String value) {

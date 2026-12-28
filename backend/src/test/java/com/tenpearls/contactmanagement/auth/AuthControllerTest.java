@@ -72,7 +72,7 @@ class AuthControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.fieldErrors[*].field")
-                        .value(containsInAnyOrder("firstName", "email", "phone", "password", "password")));
+                        .value(containsInAnyOrder("firstName", "email", "phone", "password")));
         verifyNoInteractions(authService);
     }
 
@@ -122,7 +122,7 @@ class AuthControllerTest {
                         """.formatted(password)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[*].field")
-                        .value(containsInAnyOrder("passwordWithinBcryptLimit")));
+                        .value(containsInAnyOrder("password")));
         verifyNoInteractions(authService);
     }
 

@@ -17,6 +17,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -24,6 +25,7 @@ import java.time.Instant;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -72,6 +74,51 @@ class AuthFlowIntegrationTest {
 
         mockMvc.perform(get(ME_URL).header(HttpHeaders.AUTHORIZATION, "Bearer " + loginToken))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void changedPasswordReplacesTheOldOne() throws Exception {
+        String token = register("change@example.com", "oldPass1");
+
+        mockMvc.perform(put("/api/users/me/password").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"currentPassword":"oldPass1","newPassword":"newPass1"}
+                                """))
+                .andExpect(status().isNoContent());
+
+        login("change@example.com", "oldPass1").andExpect(status().isUnauthorized());
+        login("change@example.com", "newPass1").andExpect(status().isOk());
+    }
+
+    @Test
+    void changePasswordRejectsWrongCurrentAndWeakNewPassword() throws Exception {
+        String token = register("reject@example.com", "oldPass1");
+
+        mockMvc.perform(put("/api/users/me/password").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"currentPassword":"wrongPass1","newPassword":"newPass1"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+                .andExpect(jsonPath("$.message").value("Current password is incorrect"));
+
+        mockMvc.perform(put("/api/users/me/password").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"currentPassword":"oldPass1","newPassword":"short"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("newPassword"));
+
+        login("reject@example.com", "oldPass1").andExpect(status().isOk());
+    }
+
+    @Test
+    void changePasswordWithoutTokenReturns401() throws Exception {
+        mockMvc.perform(put("/api/users/me/password").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"currentPassword":"oldPass1","newPassword":"newPass1"}
+                        """))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -152,6 +199,12 @@ class AuthFlowIntegrationTest {
                         .header(HttpHeaders.ORIGIN, "http://evil.example")
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
                 .andExpect(status().isForbidden());
+    }
+
+    private ResultActions login(String emailOrPhone, String password) throws Exception {
+        return mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
+                {"emailOrPhone":"%s","password":"%s"}
+                """.formatted(emailOrPhone, password)));
     }
 
     private String register(String email, String password) throws Exception {
