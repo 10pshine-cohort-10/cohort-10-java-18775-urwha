@@ -65,6 +65,8 @@ class ContactRepositoryTest {
 
         assertThat(contactRepository.findByIdAndOwnerId(id, owner.getId())).isPresent();
         assertThat(contactRepository.findByIdAndOwnerId(id, otherUser.getId())).isEmpty();
+        assertThat(contactRepository.findLockedByIdAndOwnerId(id, owner.getId())).isPresent();
+        assertThat(contactRepository.findLockedByIdAndOwnerId(id, otherUser.getId())).isEmpty();
     }
 
     @Test
@@ -79,6 +81,7 @@ class ContactRepositoryTest {
         assertThat(contact.isDeleted()).isTrue();
         assertThat(contactRepository.findById(id)).isEmpty();
         assertThat(contactRepository.findByIdAndOwnerId(id, owner.getId())).isEmpty();
+        assertThat(contactRepository.findLockedByIdAndOwnerId(id, owner.getId())).isEmpty();
         Number rowsInTable = (Number) em.getEntityManager()
                 .createNativeQuery("SELECT COUNT(*) FROM contacts WHERE id = :id")
                 .setParameter("id", id)

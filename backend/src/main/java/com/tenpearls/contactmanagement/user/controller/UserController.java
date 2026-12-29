@@ -1,6 +1,7 @@
 package com.tenpearls.contactmanagement.user.controller;
 
 import com.tenpearls.contactmanagement.config.OpenApiConfig;
+import com.tenpearls.contactmanagement.security.CurrentUserId;
 import com.tenpearls.contactmanagement.user.dto.ChangePasswordRequest;
 import com.tenpearls.contactmanagement.user.dto.UserResponse;
 import com.tenpearls.contactmanagement.user.service.UserService;
@@ -11,8 +12,6 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -31,19 +30,14 @@ public class UserController {
 
     @Operation(summary = "Get the logged-in user's profile")
     @GetMapping("/me")
-    public UserResponse me(@AuthenticationPrincipal Jwt jwt) {
-        return userService.getById(userId(jwt));
+    public UserResponse me(@CurrentUserId Long userId) {
+        return userService.getById(userId);
     }
 
     @Operation(summary = "Change the logged-in user's password")
     @PutMapping("/me/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void changePassword(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ChangePasswordRequest request) {
-        userService.changePassword(userId(jwt), request);
-    }
-
-    /** Tokens carry the user id as their subject (see JwtService). */
-    private static Long userId(Jwt jwt) {
-        return Long.valueOf(jwt.getSubject());
+    public void changePassword(@CurrentUserId Long userId, @Valid @RequestBody ChangePasswordRequest request) {
+        userService.changePassword(userId, request);
     }
 }
