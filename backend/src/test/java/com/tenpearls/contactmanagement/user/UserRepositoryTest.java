@@ -33,13 +33,14 @@ class UserRepositoryTest {
     }
 
     @Test
-    void findsUserByEmailOrPhone() {
-        userRepository.saveAndFlush(user("sara@example.com", "+923001234567"));
+    void findsUserByEmailPhoneOrLockedId() {
+        User saved = userRepository.saveAndFlush(user("sara@example.com", "+923001234567"));
 
         assertThat(userRepository.findByEmail("sara@example.com")).isPresent();
         assertThat(userRepository.findByPhone("+923001234567")).isPresent();
         assertThat(userRepository.existsByEmail("nobody@example.com")).isFalse();
         assertThat(userRepository.existsByPhone("+920000000000")).isFalse();
+        assertThat(userRepository.findLockedById(saved.getId())).isPresent();
     }
 
     @Test

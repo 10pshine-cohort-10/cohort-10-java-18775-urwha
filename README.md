@@ -80,6 +80,7 @@ Full request/response details are in Swagger UI.
 | POST   | `/api/auth/register` | public | create an account (email and/or phone); 201 with a token    |
 | POST   | `/api/auth/login`    | public | log in with `emailOrPhone` and `password`; 200 with a token |
 | GET    | `/api/users/me`      | token  | the logged-in user's profile                                |
+| PUT    | `/api/users/me/password` | token | change password (`currentPassword`, `newPassword`); 204  |
 
 Register and login both return:
 
@@ -93,7 +94,8 @@ Register and login both return:
 
 Send the token on every protected request as `Authorization: Bearer <accessToken>` (in Swagger UI,
 use the Authorize button). Tokens are stateless JWTs signed with `JWT_SECRET`; there are no refresh
-tokens, so the client logs in again after `expiresAt`. Passwords are stored as BCrypt hashes and are
+tokens, so the client logs in again after `expiresAt`. Changing the password does not revoke tokens
+already issued; they stay valid until they expire. Passwords are stored as BCrypt hashes and are
 never returned by the API.
 
 ## API errors
