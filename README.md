@@ -75,12 +75,16 @@ Never edit a migration that has already run. Add a new `V<next>__description.sql
 
 Full request/response details are in Swagger UI.
 
-| Method | Path                 | Auth   | Description                                                 |
-|--------|----------------------|--------|-------------------------------------------------------------|
-| POST   | `/api/auth/register` | public | create an account (email and/or phone); 201 with a token    |
-| POST   | `/api/auth/login`    | public | log in with `emailOrPhone` and `password`; 200 with a token |
-| GET    | `/api/users/me`      | token  | the logged-in user's profile                                |
-| PUT    | `/api/users/me/password` | token | change password (`currentPassword`, `newPassword`); 204  |
+| Method | Path                     | Auth   | Description                                                 |
+|--------|--------------------------|--------|-------------------------------------------------------------|
+| POST   | `/api/auth/register`     | public | create an account (email and/or phone); 201 with a token    |
+| POST   | `/api/auth/login`        | public | log in with `emailOrPhone` and `password`; 200 with a token |
+| GET    | `/api/users/me`          | token  | the logged-in user's profile                                |
+| PUT    | `/api/users/me/password` | token  | change password (`currentPassword`, `newPassword`); 204     |
+| POST   | `/api/contacts`          | token  | create a contact; 201                                       |
+| GET    | `/api/contacts/{id}`     | token  | one of your contacts                                        |
+| PUT    | `/api/contacts/{id}`     | token  | replace a contact, including its emails and phones          |
+| DELETE | `/api/contacts/{id}`     | token  | delete a contact (soft delete); 204                         |
 
 Register and login both return:
 
@@ -97,6 +101,23 @@ use the Authorize button). Tokens are stateless JWTs signed with `JWT_SECRET`; t
 tokens, so the client logs in again after `expiresAt`. Changing the password does not revoke tokens
 already issued; they stay valid until they expire. Passwords are stored as BCrypt hashes and are
 never returned by the API.
+
+A contact has a required `firstName`, optional `lastName`, `address` and `notes`, and up to 10
+labeled emails and 10 labeled phones (labels: `WORK`, `HOME`, `PERSONAL`, `OTHER`):
+
+```json
+{
+  "firstName": "Ahmed",
+  "lastName": "Khan",
+  "address": "Karachi",
+  "notes": null,
+  "emails": [{ "email": "ahmed@work.com", "label": "WORK" }],
+  "phones": [{ "number": "+923001234567", "label": "PERSONAL" }]
+}
+```
+
+Responses add the contact's `id`. Each user only sees their own contacts; another user's contact
+returns 404, the same as one that doesn't exist.
 
 ## API errors
 
