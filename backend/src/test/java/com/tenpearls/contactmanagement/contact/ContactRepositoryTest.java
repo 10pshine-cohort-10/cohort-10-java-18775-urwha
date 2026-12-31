@@ -6,6 +6,7 @@ import com.tenpearls.contactmanagement.contact.entity.ContactLabel;
 import com.tenpearls.contactmanagement.contact.entity.EmailAddress;
 import com.tenpearls.contactmanagement.contact.entity.PhoneNumber;
 import com.tenpearls.contactmanagement.contact.repository.ContactRepository;
+import com.tenpearls.contactmanagement.contact.repository.ContactSpecifications;
 import com.tenpearls.contactmanagement.user.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,7 +15,10 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.context.ActiveProfiles;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -105,5 +109,30 @@ class ContactRepositoryTest {
         Contact loaded = contactRepository.findById(contact.getId()).orElseThrow();
         assertThat(loaded.getEmails()).extracting(EmailAddress::getEmail)
                 .containsExactly("keep@example.com");
+    }
+
+    @Test
+    void searchMatchesNameEmailOrPhoneOfOwnLiveContactsOnly() {
+        Contact ahmed = new Contact(owner, "Ahmed", "Khan");
+        ahmed.addEmail(new EmailAddress("ahmed@work.com", ContactLabel.WORK));
+        ahmed.addEmail(new EmailAddress("ahmed@home.com", ContactLabel.HOME));
+        Contact sara = new Contact(owner, "Sara", null);
+        sara.addPhone(new PhoneNumber("+923001234567", ContactLabel.HOME));
+        Contact deleted = new Contact(owner, "Ahmed", "Deleted");
+        deleted.markDeleted();
+        contactRepository.saveAllAndFlush(List.of(ahmed, sara, deleted, new Contact(otherUser, "Ahmed", "Other")));
+
+        assertThat(search("AHMED")).containsExactly("Khan");
+        assertThat(search("khan")).containsExactly("Khan");
+        assertThat(search(".com")).containsExactly("Khan"); // two emails match, the contact is listed once
+        assertThat(search("3001234")).containsExactly((String) null);
+        assertThat(search("%")).isEmpty();
+    }
+
+    /** Last names of the owner's contacts matching the term. */
+    private List<String> search(String term) {
+        return contactRepository.findAll(ContactSpecifications.ownedBy(owner.getId())
+                        .and(ContactSpecifications.matches(term)), Sort.by("id"))
+                .stream().map(Contact::getLastName).toList();
     }
 }

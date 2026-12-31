@@ -26,6 +26,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final LoginAttemptLimiter loginAttemptLimiter;
 
     /**
      * Creates an account and logs it in. Duplicate email or phone gives a 409; the unique indexes on
@@ -49,17 +50,24 @@ public class AuthService {
         return authResponse(user);
     }
 
-    /** Same message for unknown user and wrong password, so it doesn't say which one was wrong. */
+    /**
+     * Same message for unknown user and wrong password, so it doesn't say which one was wrong.
+     * Repeated failures are blocked for a while (see LoginAttemptLimiter). An existing account is
+     * counted by its id, so every spelling the database matches to it shares one limit.
+     */
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
         String emailOrPhone = request.emailOrPhone();
         Optional<User> found = emailOrPhone.contains("@")
                 ? userRepository.findByEmail(emailOrPhone)
                 : userRepository.findByPhone(emailOrPhone);
+        String limiterKey = found.map(candidate -> "id:" + candidate.getId()).orElse("login:" + emailOrPhone);
+        loginAttemptLimiter.acquire(limiterKey);
 
         User user = found
                 .filter(candidate -> passwordEncoder.matches(request.password(), candidate.getPasswordHash()))
                 .orElseThrow(() -> new UnauthorizedException("Invalid email/phone or password"));
+        loginAttemptLimiter.reset(limiterKey);
         log.info("User logged in, id={}", user.getId());
         return authResponse(user);
     }

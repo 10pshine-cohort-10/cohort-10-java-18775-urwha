@@ -81,6 +81,7 @@ Full request/response details are in Swagger UI.
 | POST   | `/api/auth/login`        | public | log in with `emailOrPhone` and `password`; 200 with a token |
 | GET    | `/api/users/me`          | token  | the logged-in user's profile                                |
 | PUT    | `/api/users/me/password` | token  | change password (`currentPassword`, `newPassword`); 204     |
+| GET    | `/api/contacts`          | token  | list your contacts: `search`, `page`, `size`, `sort`        |
 | POST   | `/api/contacts`          | token  | create a contact; 201                                       |
 | GET    | `/api/contacts/{id}`     | token  | one of your contacts                                        |
 | PUT    | `/api/contacts/{id}`     | token  | replace a contact, including its emails and phones          |
@@ -102,6 +103,10 @@ tokens, so the client logs in again after `expiresAt`. Changing the password doe
 already issued; they stay valid until they expire. Passwords are stored as BCrypt hashes and are
 never returned by the API.
 
+After 5 failed logins for the same account (or, if no account matches, the same email/phone text),
+login returns 429 until 15 minutes have passed since the last failure; a successful login resets the
+count. The count is kept in memory, so it is per app instance and resets on restart.
+
 A contact has a required `firstName`, optional `lastName`, `address` and `notes`, and up to 10
 labeled emails and 10 labeled phones (labels: `WORK`, `HOME`, `PERSONAL`, `OTHER`):
 
@@ -118,6 +123,18 @@ labeled emails and 10 labeled phones (labels: `WORK`, `HOME`, `PERSONAL`, `OTHER
 
 Responses add the contact's `id`. Each user only sees their own contacts; another user's contact
 returns 404, the same as one that doesn't exist.
+
+`GET /api/contacts` returns one page:
+
+```json
+{ "content": [ { "id": 1, "firstName": "Ahmed", "...": "..." } ], "page": 0, "size": 20, "totalElements": 1, "totalPages": 1 }
+```
+
+- `search`: optional, up to 100 characters; matches first name, last name, any email or any phone
+  number, ignoring case.
+- `page`: zero-based, default 0. `size`: default 20, at most 100.
+- `sort`: `firstName` (default), `lastName`, `createdAt` or `updatedAt`, optionally with `,desc`,
+  e.g. `sort=lastName,desc`. Other fields give 400.
 
 ## API errors
 
@@ -153,6 +170,7 @@ covered and return Spring Boot's own response format.
 | `NOT_ACCEPTABLE`         | 406    | the `Accept` header asks for a format other than JSON      |
 | `CONFLICT`               | 409    | clashes with existing data, e.g. email already registered  |
 | `UNSUPPORTED_MEDIA_TYPE` | 415    | body isn't `application/json`                              |
+| `TOO_MANY_REQUESTS`      | 429    | 5 failed logins for one email/phone; wait 15 minutes       |
 | `INTERNAL_ERROR`         | 500    | unexpected server error; details are only in the logs      |
 
 In code, throw `ResourceNotFoundException`, `ConflictException` or `BadRequestException` from
