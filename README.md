@@ -14,14 +14,14 @@ A web app where users register or log in with email or phone, then manage their 
 | Testing  | JUnit 5, Mockito, Spring Boot Test                            |
 | Logging  | Slf4j + Logback                                               |
 | API docs | springdoc OpenAPI / Swagger UI                                |
-| Frontend | React (Vite) — coming in week 3                               |
+| Frontend | React 19, Vite, React Router, Axios                           |
 
 ## Repository layout
 
 ```
 backend/    Spring Boot REST API
-frontend/   React app (added later)
-.github/    PR template (and CI later)
+frontend/   React app (Vite)
+.github/    PR template and CI workflows (backend, frontend)
 ```
 
 Backend packages (`com.tenpearls.contactmanagement`): `config`, `common` (exception, response,
@@ -70,6 +70,33 @@ Never edit a migration that has already run. Add a new `V<next>__description.sql
 | `contacts`       | a user's contacts; `deleted_at` marks soft-deleted rows             |
 | `contact_emails` | labeled emails of a contact (WORK, HOME, PERSONAL, OTHER)           |
 | `contact_phones` | labeled phone numbers of a contact                                  |
+
+## Running the frontend
+
+**Prerequisites:** Node.js 22.22 or newer (CI uses Node 24), and the backend running on port 8080.
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. The dev server always uses port 5173, because that is the origin the
+backend's CORS setting allows by default. To call a backend somewhere else, copy
+`frontend/.env.example` to `frontend/.env` and set `VITE_API_URL`.
+
+Other scripts: `npm run lint` (ESLint) and `npm run build` (production build into `frontend/dist`).
+
+```
+frontend/src/
+  api/          Axios client (adds the token, logs out on an expired one), API calls, error helpers
+  auth/         session storage, AuthProvider/useAuth, ProtectedRoute and GuestRoute
+  components/   shared UI: app layout, auth card, form field
+  pages/        one component per screen
+```
+
+The login session (token, expiry, user) is kept in `localStorage`, so it survives a page reload.
+It is dropped once it expires, and any 401 from the API logs the user out.
 
 ## API endpoints
 
