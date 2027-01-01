@@ -14,14 +14,14 @@ A web app where users register or log in with email or phone, then manage their 
 | Testing  | JUnit 5, Mockito, Spring Boot Test                            |
 | Logging  | Slf4j + Logback                                               |
 | API docs | springdoc OpenAPI / Swagger UI                                |
-| Frontend | React (Vite) — coming in week 3                               |
+| Frontend | React 19, Vite, React Router, Axios                           |
 
 ## Repository layout
 
 ```
 backend/    Spring Boot REST API
-frontend/   React app (added later)
-.github/    PR template (and CI later)
+frontend/   React app (Vite)
+.github/    PR template and CI workflows (backend, frontend)
 ```
 
 Backend packages (`com.tenpearls.contactmanagement`): `config`, `common` (exception, response,
@@ -71,6 +71,33 @@ Never edit a migration that has already run. Add a new `V<next>__description.sql
 | `contact_emails` | labeled emails of a contact (WORK, HOME, PERSONAL, OTHER)           |
 | `contact_phones` | labeled phone numbers of a contact                                  |
 
+## Running the frontend
+
+**Prerequisites:** Node.js 22.22 or newer (CI uses Node 24), and the backend running on port 8080.
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. The dev server always uses port 5173, because that is the origin the
+backend's CORS setting allows by default. To call a backend somewhere else, copy
+`frontend/.env.example` to `frontend/.env` and set `VITE_API_URL`.
+
+Other scripts: `npm run lint` (ESLint) and `npm run build` (production build into `frontend/dist`).
+
+```
+frontend/src/
+  api/          Axios client (adds the token, logs out on an expired one), API calls, error helpers
+  auth/         session storage, AuthProvider/useAuth, ProtectedRoute and GuestRoute
+  components/   shared UI: app layout, auth card, form field
+  pages/        one component per screen
+```
+
+The login session (token, expiry, user) is kept in `localStorage`, so it survives a page reload.
+It is dropped once it expires, and any 401 from the API logs the user out.
+
 ## API endpoints
 
 Full request/response details are in Swagger UI.
@@ -81,6 +108,7 @@ Full request/response details are in Swagger UI.
 | POST   | `/api/auth/login`        | public | log in with `emailOrPhone` and `password`; 200 with a token |
 | GET    | `/api/users/me`          | token  | the logged-in user's profile                                |
 | PUT    | `/api/users/me/password` | token  | change password (`currentPassword`, `newPassword`); 204     |
+| GET    | `/api/contacts`          | token  | list your contacts: `search`, `page`, `size`, `sort`        |
 | POST   | `/api/contacts`          | token  | create a contact; 201                                       |
 | GET    | `/api/contacts/{id}`     | token  | one of your contacts                                        |
 | PUT    | `/api/contacts/{id}`     | token  | replace a contact, including its emails and phones          |
@@ -102,6 +130,10 @@ tokens, so the client logs in again after `expiresAt`. Changing the password doe
 already issued; they stay valid until they expire. Passwords are stored as BCrypt hashes and are
 never returned by the API.
 
+After 5 failed logins for the same account (or, if no account matches, the same email/phone text),
+login returns 429 until 15 minutes have passed since the last failure; a successful login resets the
+count. The count is kept in memory, so it is per app instance and resets on restart.
+
 A contact has a required `firstName`, optional `lastName`, `address` and `notes`, and up to 10
 labeled emails and 10 labeled phones (labels: `WORK`, `HOME`, `PERSONAL`, `OTHER`):
 
@@ -118,6 +150,18 @@ labeled emails and 10 labeled phones (labels: `WORK`, `HOME`, `PERSONAL`, `OTHER
 
 Responses add the contact's `id`. Each user only sees their own contacts; another user's contact
 returns 404, the same as one that doesn't exist.
+
+`GET /api/contacts` returns one page:
+
+```json
+{ "content": [ { "id": 1, "firstName": "Ahmed", "...": "..." } ], "page": 0, "size": 20, "totalElements": 1, "totalPages": 1 }
+```
+
+- `search`: optional, up to 100 characters; matches first name, last name, any email or any phone
+  number, ignoring case.
+- `page`: zero-based, default 0. `size`: default 20, at most 100.
+- `sort`: `firstName` (default), `lastName`, `createdAt` or `updatedAt`, optionally with `,desc`,
+  e.g. `sort=lastName,desc`. Other fields give 400.
 
 ## API errors
 
@@ -153,6 +197,7 @@ covered and return Spring Boot's own response format.
 | `NOT_ACCEPTABLE`         | 406    | the `Accept` header asks for a format other than JSON      |
 | `CONFLICT`               | 409    | clashes with existing data, e.g. email already registered  |
 | `UNSUPPORTED_MEDIA_TYPE` | 415    | body isn't `application/json`                              |
+| `TOO_MANY_REQUESTS`      | 429    | 5 failed logins for one email/phone; wait 15 minutes       |
 | `INTERNAL_ERROR`         | 500    | unexpected server error; details are only in the logs      |
 
 In code, throw `ResourceNotFoundException`, `ConflictException` or `BadRequestException` from

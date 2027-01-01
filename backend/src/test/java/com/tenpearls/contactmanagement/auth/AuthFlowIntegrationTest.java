@@ -133,6 +133,18 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
+    void fiveFailedLoginsBlockEvenTheRightPassword() throws Exception {
+        register("locked@example.com", "rightPass1");
+        for (int i = 0; i < 5; i++) {
+            login("locked@example.com", "wrongPass1").andExpect(status().isUnauthorized());
+        }
+
+        login("locked@example.com", "rightPass1")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"));
+    }
+
+    @Test
     void loginWithPasswordOverBcryptByteLimitReturns401NotServerError() throws Exception {
         register("long@example.com", "rightPass1");
         String password = "a1" + "\uD83D\uDE00".repeat(30); // 62 chars but 122 UTF-8 bytes

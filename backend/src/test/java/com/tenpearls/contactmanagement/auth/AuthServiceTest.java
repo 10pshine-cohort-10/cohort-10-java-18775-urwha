@@ -4,7 +4,9 @@ import com.tenpearls.contactmanagement.auth.dto.AuthResponse;
 import com.tenpearls.contactmanagement.auth.dto.LoginRequest;
 import com.tenpearls.contactmanagement.auth.dto.RegisterRequest;
 import com.tenpearls.contactmanagement.auth.service.AuthService;
+import com.tenpearls.contactmanagement.auth.service.LoginAttemptLimiter;
 import com.tenpearls.contactmanagement.common.exception.ConflictException;
+import com.tenpearls.contactmanagement.common.exception.TooManyRequestsException;
 import com.tenpearls.contactmanagement.common.exception.UnauthorizedException;
 import com.tenpearls.contactmanagement.security.JwtService;
 import com.tenpearls.contactmanagement.user.entity.User;
@@ -25,7 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -45,6 +49,9 @@ class AuthServiceTest {
 
     @Mock
     private JwtService jwtService;
+
+    @Mock
+    private LoginAttemptLimiter loginAttemptLimiter;
 
     @InjectMocks
     private AuthService authService;
@@ -117,6 +124,8 @@ class AuthServiceTest {
 
         assertThat(response.accessToken()).isEqualTo("token-value");
         assertThat(response.user().email()).isEqualTo("urwha@example.com");
+        verify(loginAttemptLimiter).acquire("id:" + user.getId());
+        verify(loginAttemptLimiter).reset("id:" + user.getId());
     }
 
     @Test
@@ -142,6 +151,8 @@ class AuthServiceTest {
                 .isInstanceOf(UnauthorizedException.class)
                 .hasMessage("Invalid email/phone or password");
         verify(jwtService, never()).issueToken(any());
+        verify(loginAttemptLimiter).acquire("id:" + user.getId());
+        verify(loginAttemptLimiter, never()).reset(any());
     }
 
     @Test
@@ -151,5 +162,18 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.login(new LoginRequest("nobody@example.com", "secret123")))
                 .isInstanceOf(UnauthorizedException.class)
                 .hasMessage("Invalid email/phone or password");
+        verify(loginAttemptLimiter).acquire("login:nobody@example.com");
+    }
+
+    @Test
+    void blockedLoginIsRejectedBeforeCheckingThePassword() {
+        User user = new User("Urwha", "Nisar", "urwha@example.com", null, "hashed");
+        when(userRepository.findByEmail("urwha@example.com")).thenReturn(Optional.of(user));
+        doThrow(new TooManyRequestsException("Too many failed login attempts. Try again in 15 minutes."))
+                .when(loginAttemptLimiter).acquire("id:" + user.getId());
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("urwha@example.com", "secret123")))
+                .isInstanceOf(TooManyRequestsException.class);
+        verifyNoInteractions(passwordEncoder, jwtService);
     }
 }

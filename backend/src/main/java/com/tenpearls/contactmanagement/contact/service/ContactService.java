@@ -1,20 +1,30 @@
 package com.tenpearls.contactmanagement.contact.service;
 
+import com.tenpearls.contactmanagement.common.exception.BadRequestException;
 import com.tenpearls.contactmanagement.common.exception.ResourceNotFoundException;
+import com.tenpearls.contactmanagement.common.response.PageResponse;
 import com.tenpearls.contactmanagement.contact.dto.ContactRequest;
 import com.tenpearls.contactmanagement.contact.dto.ContactResponse;
 import com.tenpearls.contactmanagement.contact.entity.Contact;
 import com.tenpearls.contactmanagement.contact.entity.EmailAddress;
 import com.tenpearls.contactmanagement.contact.entity.PhoneNumber;
 import com.tenpearls.contactmanagement.contact.repository.ContactRepository;
+import com.tenpearls.contactmanagement.contact.repository.ContactSpecifications;
 import com.tenpearls.contactmanagement.user.entity.User;
 import com.tenpearls.contactmanagement.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Contacts are always looked up together with their owner, so a user can never read or change
@@ -25,8 +35,37 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ContactService {
 
+    /** Fields the list can be sorted by; anything else (e.g. owner.passwordHash) is rejected. */
+    private static final Set<String> SORTABLE = Set.of("firstName", "lastName", "createdAt", "updatedAt");
+
     private final ContactRepository contactRepository;
     private final UserRepository userRepository;
+
+    /** Lists the owner's contacts, optionally filtered by a search term (see ContactSpecifications). */
+    @Transactional(readOnly = true)
+    public PageResponse<ContactResponse> list(Long ownerId, String search, Pageable pageable) {
+        Set<String> seen = new HashSet<>();
+        for (Sort.Order order : pageable.getSort()) {
+            if (!SORTABLE.contains(order.getProperty())) {
+                throw new BadRequestException("Cannot sort by '" + order.getProperty()
+                        + "'; use firstName, lastName, createdAt or updatedAt");
+            }
+            if (!seen.add(order.getProperty())) { // SQL Server rejects a column twice in ORDER BY
+                throw new BadRequestException("Cannot sort by '" + order.getProperty() + "' more than once");
+            }
+        }
+        if (pageable.getOffset() > Integer.MAX_VALUE) { // JPA offsets are ints
+            throw new BadRequestException("Page number is too large");
+        }
+        Specification<Contact> filter = ContactSpecifications.ownedBy(ownerId);
+        if (StringUtils.hasText(search)) {
+            filter = filter.and(ContactSpecifications.matches(search.strip()));
+        }
+        // id last, so contacts with equal names keep the same order from page to page
+        Pageable stable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                pageable.getSort().and(Sort.by("id")));
+        return PageResponse.from(contactRepository.findAll(filter, stable).map(ContactResponse::from));
+    }
 
     @Transactional
     public ContactResponse create(Long ownerId, ContactRequest request) {

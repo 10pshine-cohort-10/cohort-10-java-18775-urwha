@@ -22,6 +22,13 @@ spring:
         # Store Instant timestamps as UTC DATETIME2
         type.preferred_instant_jdbc_type: TIMESTAMP
         jdbc.time_zone: UTC
+        # Loads the emails and phones of a whole page of contacts in one query instead of one per contact
+        default_batch_fetch_size: 50
+  data:
+    web:
+      pageable:
+        # Larger page sizes are reduced to this
+        max-page-size: 100
   flyway:
     # common/ runs on every database; {vendor}/ holds the few DB-specific scripts (sqlserver, h2)
     locations: classpath:db/migration/common,classpath:db/migration/{vendor}
